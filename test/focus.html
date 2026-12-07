@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Test de focus</title>
+<style>
+  body { margin:0; font:16px/1.5 system-ui, sans-serif; background:#f4f5f7; color:#1d2330; }
+  #etat { padding:28px; text-align:center; font-size:32px; font-weight:700; color:#fff; transition:background .1s; }
+  #etat.ok { background:#1f8a4c; } #etat.ko { background:#c0392b; }
+  main { max-width:860px; margin:20px auto; padding:0 16px; }
+  .compteurs { display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
+  .c { background:#fff; border-radius:8px; padding:10px 16px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .c b { font-size:22px; display:block; }
+  .question { background:#fff; border-radius:10px; padding:16px 22px; margin-bottom:16px; box-shadow:0 1px 3px rgba(0,0,0,.08); }
+  .question h2 { margin:0 0 8px; font-size:20px; }
+  .question label { display:flex; gap:10px; align-items:center; padding:5px 8px; border-radius:6px; cursor:pointer; }
+  .question label:hover { background:#eef1fb; }
+  .question input { width:auto; margin:0; padding:0; }
+  input { width:100%; padding:10px; font:inherit; border:1px solid #cfd4de; border-radius:6px; margin-bottom:12px; }
+  #log { background:#1d2330; color:#d7dcf0; font:13px/1.6 monospace; border-radius:8px; padding:12px; height:360px; overflow:auto; }
+  .blur { color:#ff8a80; } .focus { color:#8ef0b0; } .vis { color:#ffd27f; } .key { color:#9fb3ff; }
+  button { padding:6px 14px; font:inherit; cursor:pointer; }
+</style>
+</head>
+<body>
+<div id="etat" class="ok">FOCUS ✔</div>
+<main>
+  <section class="question">
+    <h2>Quelle est la capitale du Canada ?</h2>
+    <label><input type="radio" name="q1"> A. Toronto</label>
+    <label><input type="radio" name="q1"> B. Ottawa</label>
+    <label><input type="radio" name="q1"> C. Montréal</label>
+    <label><input type="radio" name="q1"> D. Vancouver</label>
+  </section>
+  <div class="compteurs">
+    <div class="c">Pertes de focus (blur)<b id="nBlur">0</b></div>
+    <div class="c">Onglet masqué<b id="nHidden">0</b></div>
+    <div class="c">Champ texte quitté<b id="nInput">0</b></div>
+    <div class="c">Durée totale hors focus<b id="tOut">0 ms</b></div>
+  </div>
+  <input id="champ" placeholder="Clique ici, puis actionne un raccourci : on verra si le champ perd le focus">
+  <p><button id="raz">Remettre à zéro</button></p>
+  <div id="log"></div>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const n = { blur: 0, hidden: 0, input: 0 };
+let outSince = null, outTotal = 0;
+
+function ts() {
+  const d = new Date();
+  return d.toLocaleTimeString("fr-FR") + "." + String(d.getMilliseconds()).padStart(3, "0");
+}
+function log(cls, msg) {
+  const line = document.createElement("div");
+  line.className = cls;
+  line.textContent = `${ts()}  ${msg}`;
+  $("log").prepend(line);
+}
+function setEtat(focus) {
+  $("etat").className = focus ? "ok" : "ko";
+  $("etat").textContent = focus ? "FOCUS ✔" : "FOCUS PERDU ✘";
+}
+
+window.addEventListener("blur", () => {
+  n.blur++; $("nBlur").textContent = n.blur;
+  outSince = performance.now();
+  setEtat(false);
+  log("blur", "window blur — la page a perdu le focus");
+});
+window.addEventListener("focus", () => {
+  let extra = "";
+  if (outSince !== null) {
+    const dt = performance.now() - outSince;
+    outTotal += dt; outSince = null;
+    $("tOut").textContent = `${Math.round(outTotal)} ms`;
+    extra = ` (absent ${Math.round(dt)} ms)`;
+  }
+  setEtat(true);
+  log("focus", "window focus — focus retrouvé" + extra);
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.hidden) { n.hidden++; $("nHidden").textContent = n.hidden; }
+  log("vis", `visibilitychange — ${document.visibilityState}`);
+});
+$("champ").addEventListener("blur", () => {
+  n.input++; $("nInput").textContent = n.input;
+  log("blur", "champ texte : blur");
+});
+$("champ").addEventListener("focus", () => log("focus", "champ texte : focus"));
+
+// Touches reçues par la page : un raccourci global GNOME ne devrait PAS apparaître ici
+document.addEventListener("keydown", e => {
+  const mods = [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Super"].filter(Boolean);
+  log("key", `keydown ${[...mods, e.code].join("+")}`);
+});
+
+// Filet de sécurité : sonde document.hasFocus() toutes les 50 ms (attrape des pertes très brèves)
+let last = document.hasFocus();
+setInterval(() => {
+  const now = document.hasFocus();
+  if (now !== last) { log(now ? "focus" : "blur", `sonde hasFocus() → ${now}`); last = now; }
+}, 50);
+
+$("raz").onclick = () => {
+  n.blur = n.hidden = n.input = 0; outTotal = 0;
+  ["nBlur", "nHidden", "nInput"].forEach(id => $(id).textContent = "0");
+  $("tOut").textContent = "0 ms"; $("log").innerHTML = "";
+  $("champ").focus();
+};
+
+setEtat(document.hasFocus());
+log("focus", `page chargée — hasFocus() = ${document.hasFocus()}`);
+</script>
+</body>
+</html>

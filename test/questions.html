@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quiz de test — QCM</title>
+<style>
+  body { margin:0; background:#f4f5f7; color:#1d2330; font:18px/1.5 system-ui, sans-serif; }
+  .card { max-width:720px; margin:60px auto; background:#fff; border-radius:12px; padding:28px 32px; box-shadow:0 2px 8px rgba(0,0,0,.08); }
+  .num { color:#6b7385; font-size:14px; }
+  h2 { margin:6px 0 18px; font-size:22px; }
+  .q { padding:14px 0; border-top:1px solid #e6e8ee; }
+  .q h3 { margin:0 0 8px; font-size:18px; font-weight:600; }
+  label { display:flex; gap:12px; align-items:center; padding:8px 10px; border-radius:8px; cursor:pointer; }
+  label:hover { background:#eef1fb; }
+  input[type=text] { width:100%; padding:10px; border:1px solid #cfd4de; border-radius:8px; font:inherit; }
+  .nav { display:flex; justify-content:space-between; margin-top:24px; }
+  button { background:#3a5bd9; color:#fff; border:0; border-radius:8px; padding:10px 22px; font:inherit; cursor:pointer; }
+  button:disabled { background:#b9c3e8; cursor:default; }
+</style>
+</head>
+<body>
+<div class="card">
+  <div class="num" id="num"></div>
+  <h2 id="title"></h2>
+  <div id="body"></div>
+  <div class="nav">
+    <button id="prev">← Précédent</button>
+    <button id="next">Suivant →</button>
+  </div>
+</div>
+
+<script>
+// Chaque page = une liste de questions. `numbered: false` -> aucun numéro affiché.
+const PAGES = [
+  { title: "Page 1 — une seule question", numbered: true, start: 1, questions: [
+    { t: "Quel est le plus long fleuve de France ?", type: "radio",
+      opts: ["A. La Seine", "B. Le Rhône", "C. La Loire", "D. La Garonne"] },
+  ]},
+  { title: "Page 2 — plusieurs questions, sans numéro", numbered: false, questions: [
+    { t: "Lesquels de ces langages sont compilés en code natif par défaut ? (plusieurs réponses)", type: "checkbox",
+      opts: ["Rust", "Python", "Go", "JavaScript"] },
+    { t: "Un train parcourt 180 km en 1 h 30. Quelle est sa vitesse moyenne ?", type: "radio",
+      opts: ["100 km/h", "120 km/h", "135 km/h", "150 km/h"] },
+    { t: "Vrai ou faux : la lumière du Soleil met environ 8 minutes à atteindre la Terre.", type: "radio",
+      opts: ["Vrai", "Faux"] },
+  ]},
+  { title: "Page 3 — numérotation qui ne commence pas à 1", numbered: true, start: 12, questions: [
+    { t: "Quelle commande Linux affiche le répertoire courant ?", type: "radio",
+      opts: ["a) ls", "b) cd", "c) pwd", "d) whoami"] },
+    { t: "Qui a écrit « Les Misérables » ?", type: "text" },
+  ]},
+  { title: "Page 4 — mélange, sans numéro", numbered: false, questions: [
+    { t: "Quelle est la formule chimique de l'eau ?", type: "radio",
+      opts: ["CO2", "H2O", "O2", "NaCl"] },
+    { t: "Combien de côtés a un hexagone ?", type: "text" },
+    { t: "Quelles planètes sont des géantes gazeuses ?", type: "checkbox",
+      opts: ["Mars", "Jupiter", "Vénus", "Saturne"] },
+    { t: "En quelle année a eu lieu la prise de la Bastille ?", type: "radio",
+      opts: ["1789", "1792", "1804", "1815"] },
+  ]},
+];
+
+let p = 0;
+const answers = PAGES.map(pg => pg.questions.map(() => null));
+
+function save() {
+  PAGES[p].questions.forEach((q, k) => {
+    const box = document.getElementById(`q${k}`);
+    answers[p][k] = q.type === "text"
+      ? box.querySelector("input").value
+      : [...box.querySelectorAll("input:checked")].map(x => +x.value);
+  });
+}
+
+function render() {
+  const pg = PAGES[p];
+  document.getElementById("num").textContent = `Page ${p + 1} / ${PAGES.length}`;
+  document.getElementById("title").textContent = pg.title;
+  document.getElementById("body").innerHTML = pg.questions.map((q, k) => {
+    const label = pg.numbered ? `${pg.start + k}. ` : "";
+    const saved = answers[p][k];
+    const input = q.type === "text"
+      ? `<input type="text" placeholder="Votre réponse" value="${saved || ""}">`
+      : q.opts.map((o, j) =>
+          `<label><input type="${q.type}" name="p${p}q${k}" value="${j}" ${(saved || []).includes(j) ? "checked" : ""}> ${o}</label>`
+        ).join("");
+    return `<div class="q" id="q${k}"><h3>${label}${q.t}</h3>${input}</div>`;
+  }).join("");
+  document.getElementById("prev").disabled = p === 0;
+  document.getElementById("next").disabled = p === PAGES.length - 1;
+}
+
+document.getElementById("prev").onclick = () => { save(); p--; render(); };
+document.getElementById("next").onclick = () => { save(); p++; render(); };
+render();
+</script>
+</body>
+</html>
