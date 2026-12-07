@@ -1,0 +1,24 @@
+{
+  "manifest_version": 3,
+  "name": "QCM — remplissage auto",
+  "version": "1.0.0",
+  "description": "Lance l'analyse QCM (comme Ctrl+Alt+Q) puis coche / remplit les réponses dans la page.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAqcT3HTSc7R6oApTMmOKS6akGURd3bwuHnY5SMJ5SNupCtT6Js7x7T9f2HVwfu6PYdGPWO/2AVej3JK1ZcAFhSlEHs6UuWchHNm/zLpgfstJdflNsEgfmEe96+ktERFTTiajp7Fdbd2zUz9MzI5EJQ9BPusapDgzTK73ULEYW7X1UpKbFNmk8pO9orK5BZRXNgvu1meqeV4zLRyQ5O+OCdfvBudvql3tUjFw5icENnu9bc/LYN6I3G53zGw2YkyqJlbqRVEjz1PNxe0UTPTm4RMRIn9pnsJkl9bnrwSxuG3ecVcO/QG0+nFXt+6roDVqrMMwrRn41CN0sGQ6S0app5QIDAQAB",
+  "permissions": ["nativeMessaging", "activeTab", "scripting", "storage"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html", "default_title": "QCM" },
+  "commands": {
+    "_execute_action": {
+      "suggested_key": { "default": "Alt+Shift+A" },
+      "description": "Ouvrir le popup de l'extension"
+    },
+    "capture-fill": {
+      "suggested_key": { "default": "Alt+Shift+Q" },
+      "description": "Capturer l'écran, analyser et remplir la page"
+    },
+    "fill-last": {
+      "suggested_key": { "default": "Alt+Shift+F" },
+      "description": "Remplir la page avec la dernière analyse (sans nouvelle capture)"
+    }
+  }
+}

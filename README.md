@@ -80,6 +80,48 @@ Les touches des raccourcis se règlent en haut de `install.sh` (`CAPTURE_KEY`,
 
 ---
 
+## Extension Chrome — remplissage automatique
+
+Le dossier [extension/](extension/) contient une extension qui lance l'analyse puis
+**coche ou remplit les réponses directement dans la page**.
+
+| Raccourci (Chrome) | Action |
+|---|---|
+| `Alt+Shift+Q` | Fait comme `Ctrl+Alt+Q` (capture + analyse), puis remplit la page |
+| `Alt+Shift+F` | Remplit la page avec la dernière analyse, sans nouvelle capture |
+| `Alt+Shift+A` | Ouvre le popup de l’extension (« Activer l’extension » dans `chrome://extensions/shortcuts`) |
+
+L'icône de l'extension sert aussi : deux boutons, et le compte rendu de la dernière
+exécution. Le badge affiche le nombre de réponses remplies : vert si tout est rempli,
+orange s'il en manque, `!` en cas d'erreur.
+
+**Installation**
+1. `extension/install-host.sh` : déclare l'hôte natif auprès de Chrome et de Brave.
+2. Dans `chrome://extensions`, activer le **mode développeur**, puis **Charger
+   l'extension non empaquetée** et choisir le dossier `extension/`.
+3. Pour changer les raccourcis : `chrome://extensions/shortcuts`.
+
+**Fonctionnement**
+```
+raccourci ─▶ background.js ─▶ connectNative("com.qcm.host") ─▶ host/qcm_host.py
+          ─▶ qcm.py capture (même chose que Ctrl+Alt+Q) ─▶ answers.json renvoyé à l'extension
+          ─▶ fill.js injecté dans l'onglet : associe chaque réponse à une question, puis coche / remplit
+```
+- Une page ou une extension ne peut pas émettre une vraie touche système : un
+  `KeyboardEvent` reste dans la page et GNOME ne le voit jamais. L'extension exécute
+  donc directement la commande liée à `Ctrl+Alt+Q`. Chrome interdit aussi les
+  raccourcis `Ctrl+Alt`, d'où `Alt+Shift`.
+- Pour associer une réponse à une question, `fill.js` compare le texte de la réponse
+  à celui des options (ou à la lettre, en dernier recours) et l'intitulé de la question
+  au texte autour des champs. L'ordre d'affichage sert à départager.
+- Champs gérés : boutons radio, cases à cocher (natifs ou ARIA `role=radio` et
+  `role=checkbox`), champs texte, nombre, `textarea` et `select`. Les questions
+  contenues dans des iframes ne sont pas gérées.
+- La clé `key` du manifeste fixe l'ID de l'extension (`nncnkmfcaifajnoenehpiecgiegjjifm`),
+  que l'hôte natif autorise dans `allowed_origins`.
+
+---
+
 ## Fonctionnement
 
 ```
