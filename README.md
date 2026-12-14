@@ -15,8 +15,16 @@ Testé sur **Ubuntu 24.04, GNOME 46, Wayland**, clavier AZERTY.
 | `Ctrl+Alt+Q` | Capture l'écran, analyse, enregistre les réponses ; **la réponse 1 est copiée** |
 | `Ctrl+Alt` + **pavé 1…9** | Copie la réponse N |
 | `Ctrl+Super` + **pavé 1…9** | Copie la réponse N **et** affiche un bandeau en bas de l'écran |
+| `Tab` | Comme `Ctrl+Alt+Q` : capture + analyse ; met à jour le bandeau permanent |
+| `Shift+Tab` | Affiche / masque le **bandeau permanent** de toutes les réponses (`1. B — Paris · 2. 42 …`) |
 | `Ctrl+Alt+K` | Supprime tous les raccourcis QCM, vide le presse-papier et efface les réponses (sans aucun affichage) |
 
+- **Tab et Shift+Tab sont capturés par GNOME** tant que QCM est installé : ils ne
+  déplacent plus le focus, ni dans la page ni ailleurs (terminal, éditeur…). `Ctrl+Alt+K`
+  les rend à toutes les applications.
+- Le bandeau permanent est masqué juste avant chaque capture et revient ensuite : il ne
+  figure jamais sur l'image. Pendant l'analyse, il affiche « analyse… ». S'il est masqué,
+  l'analyse ne le fait pas réapparaître.
 - *Super* = touche Windows.
 - Le pavé numérique nécessite **NumLock allumé**.
 - Les slots suivent **l'ordre d'affichage à l'écran** (haut → bas, gauche → droite), et
@@ -32,6 +40,7 @@ En ligne de commande :
 .venv/bin/python qcm.py show             # détail : réponses, explications, confiance
 .venv/bin/python qcm.py copy 2           # copie la réponse 2
 .venv/bin/python qcm.py copy 2 --overlay # idem + bandeau
+.venv/bin/python qcm.py toggle           # affiche / masque le bandeau permanent
 ```
 
 ---
@@ -138,7 +147,7 @@ Ctrl+Alt+pavé N ─▶ lit answers.json ─▶ copie la réponse N   (+ overlay
 | Fichier | Rôle |
 |---|---|
 | [qcm.py](qcm.py) | Programme principal : capture, appel à Claude, slots, presse-papier |
-| [overlay.py](overlay.py) | Bandeau en bas de l'écran (fenêtre GTK 3 sans fond, sans focus) |
+| [overlay.py](overlay.py) | Bandeau en bas de l'écran (fenêtre GTK 3 sans fond, sans focus) ; `--persistent` : bandeau permanent (Shift+Tab), relit `~/.cache/qcm/panel.json`, SIGUSR1/SIGUSR2 = masquer/ré-afficher pendant une capture |
 | [install.sh](install.sh) | Installation, configuration, raccourcis GNOME, désinstallation |
 | [test/questions.html](test/questions.html) | Page de quiz de test (plusieurs questions par page, Précédent / Suivant) |
 | [test/focus.html](test/focus.html) | Page qui journalise les pertes de focus et les touches reçues |

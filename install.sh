@@ -11,6 +11,8 @@ CONF="$HOME/.config/qcm/config.env"
 SLOTS=9
 CAPTURE_KEY='<Control><Alt>q'
 UNINSTALL_KEY='<Control><Alt>k'           # supprime tous les raccourcis QCM (lui compris)
+TAB_CAPTURE_KEY='Tab'                     # capture + analyse (Tab ne marche plus ailleurs !)
+TAB_TOGGLE_KEY='<Shift>Tab'               # affiche / masque le bandeau permanent des réponses
 KEY='KP_'                         # KP_ = pavé numérique (NumLock allumé) ; '' = rangée du haut
 COPY_KEY_PREFIX='<Control><Alt>'          # + 1..9 : copie
 SHOW_KEY_PREFIX='<Control><Super>'        # + 1..9 : copie + bandeau en bas de l'écran
@@ -47,8 +49,12 @@ if [[ "${1:-}" == "--uninstall" ]]; then
     printf '' | xclip -selection clipboard -t UTF8_STRING >/dev/null 2>&1 || true
     printf '' | xclip -selection primary -t UTF8_STRING >/dev/null 2>&1 || true
   fi
-  # Efface les réponses enregistrées (slots 1..9) et la dernière capture
-  rm -f "$HOME/.cache/qcm/answers.json" "$HOME/.cache/qcm/screen.png"
+  # Ferme le bandeau permanent s'il est affiché
+  pid=$(cat "$HOME/.cache/qcm/panel.pid" 2>/dev/null || true)
+  if [[ -n "$pid" ]] && grep -q overlay.py "/proc/$pid/cmdline" 2>/dev/null; then kill "$pid"; fi
+  # Efface les réponses enregistrées (slots 1..9), la dernière capture et le bandeau
+  rm -f "$HOME/.cache/qcm/answers.json" "$HOME/.cache/qcm/screen.png" \
+        "$HOME/.cache/qcm/panel.json" "$HOME/.cache/qcm/panel.pid"
   echo "Presse-papier vidé, réponses et capture effacées."
   # Aucun retour visuel volontairement (pas de bandeau ni de notification).
   exit 0
@@ -95,6 +101,8 @@ add() {  # id name binding command
 paths=()
 add qcm-capture "QCM capture" "$CAPTURE_KEY" "$RUN capture"
 add qcm-uninstall "QCM supprimer les raccourcis" "$UNINSTALL_KEY" "bash $DIR/install.sh --uninstall"
+add qcm-tab "QCM capture (Tab)" "$TAB_CAPTURE_KEY" "$RUN capture"
+add qcm-tab-toggle "QCM afficher / masquer le bandeau" "$TAB_TOGGLE_KEY" "$RUN toggle"
 for i in $(seq 1 $SLOTS); do
   add "qcm-copy$i" "QCM copier réponse $i" "${COPY_KEY_PREFIX}$(key_for "$COPY_KEY_PREFIX" $i)" "$RUN copy $i"
   add "qcm-show$i" "QCM copier + afficher réponse $i" "${SHOW_KEY_PREFIX}$(key_for "$SHOW_KEY_PREFIX" $i)" "$RUN copy $i --overlay"
@@ -107,6 +115,8 @@ cat <<EOF
 
 OK.
   Ctrl+Alt+Q              capture l'écran et répond (la réponse 1 est copiée)
+  Tab                     capture + analyse (Tab ne déplace plus le focus tant que QCM est installé)
+  Shift+Tab               affiche / masque le bandeau permanent de toutes les réponses
   Ctrl+Alt+K              supprime les raccourcis QCM + vide le presse-papier et les réponses
   Ctrl+Alt+[${KEY:-}1..9]    copie la réponse n°1..9
   Ctrl+Super+[${KEY:-}1..9]  copie la réponse n°1..9 + bandeau en bas de l'écran

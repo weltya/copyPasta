@@ -6,6 +6,7 @@ et range chaque réponse dans un « slot » de presse-papier.
     qcm.py copy N    -> copie la réponse N dans le presse-papier
     qcm.py copy N --overlay -> idem + bandeau en bas de l'écran
     qcm.py show      -> affiche les dernières réponses dans le terminal
+    qcm.py toggle    -> affiche / masque le bandeau permanent des réponses (Shift+Tab)
 """
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ import fcntl
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -25,6 +27,8 @@ STATE_FILE = CACHE_DIR / "answers.json"
 SHOT_FILE = CACHE_DIR / "screen.png"
 LOCK_FILE = CACHE_DIR / "capture.lock"
 LOG_FILE = CACHE_DIR / "qcm.log"
+PANEL_FILE = CACHE_DIR / "panel.json"  # contenu du bandeau permanent
+PANEL_PID = CACHE_DIR / "panel.pid"    # présent = bandeau permanent affiché
 
 MAX_IMAGE_BYTES = 4_500_000  # limite API : 5 Mo par image (base64 compris ~)
 
@@ -340,6 +344,55 @@ def summary(questions: list[dict]) -> str:
     return "\n".join(lines)
 
 
+# --------------------------------------------------------------------------- bandeau permanent
+def panel_pid() -> int | None:
+    """PID du bandeau permanent s'il tourne, sinon None."""
+    try:
+        pid = int(PANEL_PID.read_text().strip())
+        if "overlay.py" in Path(f"/proc/{pid}/cmdline").read_text():
+            return pid
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def panel_set(title: str, text: str) -> None:
+    """Met à jour le contenu du bandeau permanent (il relit le fichier tout seul)."""
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    PANEL_FILE.write_text(json.dumps({"title": title, "text": text}, ensure_ascii=False))
+
+
+def panel_signal(sig: int) -> None:
+    pid = panel_pid()
+    if pid:
+        os.kill(pid, sig)
+
+
+def panel_answers(questions: list[dict], seconds: float) -> None:
+    parts = []
+    for i, q in enumerate(questions, 1):
+        letters = ",".join(q.get("lettres") or [])
+        flag = " ⚠" if q.get("confiance") == "faible" else ""
+        parts.append(f"{i}. {letters + ' — ' if letters else ''}{q['reponse'][:80]}{flag}")
+    panel_set(f"QCM · {len(questions)} réponse(s) · {seconds:.0f}s · n°1 copiée",
+              "   ·   ".join(parts))
+
+
+def cmd_toggle() -> int:
+    """Shift+Tab : ferme le bandeau permanent s'il est affiché, sinon l'ouvre."""
+    pid = panel_pid()
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+        return 0
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    with LOG_FILE.open("a") as errlog:
+        subprocess.Popen(
+            [sys.executable, str(Path(__file__).with_name("overlay.py")),
+             "--persistent", str(PANEL_FILE), str(PANEL_PID)],
+            start_new_session=True, stdout=subprocess.DEVNULL, stderr=errlog)
+    return 0
+
+
 # --------------------------------------------------------------------------- commandes
 def cmd_capture() -> int:
     CACHE_DIR.mkdir(parents=True, exist_ok=True)
@@ -352,11 +405,19 @@ def cmd_capture() -> int:
 
     t0 = time.time()
     try:
-        shot = take_screenshot()
+        if panel_pid():  # le bandeau ne doit pas figurer sur la capture
+            panel_signal(signal.SIGUSR1)
+            time.sleep(0.2)
+        try:
+            shot = take_screenshot()
+        finally:
+            panel_set("QCM", "analyse…")
+            panel_signal(signal.SIGUSR2)
         notify("QCM", "Capture prise, analyse en cours…")
         questions = ask_claude(shot)
     except Exception as e:  # noqa: BLE001 — on veut toujours notifier l'utilisateur
         log(f"ERREUR capture: {e!r}")
+        panel_set("QCM — erreur", str(e)[:200])
         notify("QCM — erreur", str(e), urgency="critical")
         return 1
 
@@ -364,8 +425,10 @@ def cmd_capture() -> int:
                                      ensure_ascii=False, indent=2))
     log(f"capture OK: {len(questions)} question(s) en {time.time() - t0:.1f}s")
     if not questions:
+        panel_set("QCM", "Aucune question détectée.")
         notify("QCM", "Aucune question détectée.")
         return 0
+    panel_answers(questions, time.time() - t0)
     set_clipboard(clip_text(questions[0]))
     notify(f"QCM — {len(questions)} réponse(s) ({time.time() - t0:.0f}s) · n°1 copiée",
            summary(questions))
@@ -419,6 +482,8 @@ def main(argv: list[str]) -> int:
         return cmd_copy(int(argv[2]), overlay="--overlay" in argv[3:])
     if len(argv) >= 2 and argv[1] == "show":
         return cmd_show()
+    if len(argv) >= 2 and argv[1] == "toggle":
+        return cmd_toggle()
     print(__doc__)
     return 2
 
