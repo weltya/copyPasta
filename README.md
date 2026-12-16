@@ -8,6 +8,33 @@ Testé sur **Ubuntu 24.04, GNOME 46, Wayland**, clavier AZERTY.
 
 ---
 
+## Modes
+
+Deux modes exclusifs, activés par des alias zsh (dans `~/.zshrc`) :
+
+| Commande | Mode |
+|---|---|
+| `wxcv` | **Mode QCM** (`./install.sh`) : tous les raccourcis ci-dessous. Ferme le terminal du mode qsdf |
+| `qsdf` | **Mode terminal** (`./install.sh --term`) : petit terminal en bas de l'écran (35 % × 15 %, sans bordure, toujours au-dessus) qui lance `claude --dangerously-skip-permissions`. **`Ctrl+Tab`** le masque / l'affiche (la session est conservée). Les raccourcis QCM sont retirés |
+| `Ctrl+Alt+K` | Dans les deux modes : retire tous les raccourcis, ferme le bandeau **et le terminal**, vide presse-papier et réponses. **En mode qsdf**, efface aussi **toutes les conversations Claude Code des 12 dernières heures** (voir ci-dessous) |
+
+**Effacement des conversations Claude (`Ctrl+Alt+K` en mode qsdf)** : `qcm.py purge-claude` supprime,
+pour chaque session dont la transcription a été modifiée depuis `QCM_PURGE_HOURS` heures (12 par défaut),
+quel que soit le dossier ou l'outil (terminal qsdf, VS Code, autre terminal) :
+`~/.claude/projects/*/<id>.jsonl` et `<id>/`, `~/.claude/file-history/<id>`, `~/.claude/session-env/<id>`,
+`~/.claude/plans/*-<id>.md`, ainsi que les lignes récentes de `~/.claude/history.jsonl` (flèche ↑).
+La mémoire (`projects/*/memory`) et les réglages ne sont pas touchés. **Irréversible.**
+Voir ce qui serait effacé sans rien toucher : `.venv/bin/python qcm.py purge-claude --dry-run`.
+Une session encore ouverte ailleurs (ex. VS Code) peut recréer son fichier en continuant à écrire.
+
+- En mode qsdf, `Ctrl+Tab` est capté par GNOME : il ne change plus d'onglet dans Chrome,
+  VS Code, etc. (`Ctrl+Shift+Tab` et `Shift+Tab` restent libres, y compris dans Claude Code).
+- Le terminal se ferme tout seul quand on quitte `claude` (`/exit`, `Ctrl+D`).
+- Si le terminal ne reprend pas le focus quand il réapparaît (protection anti-vol de focus
+  de GNOME), il suffit de cliquer dedans.
+
+---
+
 ## Raccourcis
 
 | Raccourci | Action |
@@ -41,6 +68,7 @@ En ligne de commande :
 .venv/bin/python qcm.py copy 2           # copie la réponse 2
 .venv/bin/python qcm.py copy 2 --overlay # idem + bandeau
 .venv/bin/python qcm.py toggle           # affiche / masque le bandeau permanent
+.venv/bin/python qcm.py term             # lance le terminal Claude Code (term-toggle / term-stop)
 ```
 
 ---
@@ -83,6 +111,10 @@ Les changements s'appliquent dès l'action suivante, sans réinstaller.
 | `QCM_OVERLAY_SECONDS` | ex. `0.7` | Durée d'affichage du bandeau |
 | `QCM_CLIPBOARD` | `xclip` *(défaut)* \| `wl-copy` | Outil de copie (voir « Focus ») |
 | `QCM_TIMEOUT` | secondes, défaut `180` | Délai maximal d'une analyse |
+| `QCM_TERM_CWD` | chemin, vide par défaut | Dossier de départ imposé du terminal Claude Code (mode qsdf). Vide = le dossier où `qsdf` est tapé |
+| `QCM_PURGE_HOURS` | heures, défaut `12` | Fenêtre effacée par `Ctrl+Alt+K` en mode qsdf |
+| `QCM_TERM_FONT` | ex. `Monospace 10` | Police du terminal |
+| `QCM_TERM_OPACITY` | `0`…`1`, défaut `0.85` | Opacité du fond du terminal |
 
 Les touches des raccourcis se règlent en haut de `install.sh` (`CAPTURE_KEY`,
 `UNINSTALL_KEY`, `KEY`, `COPY_KEY_PREFIX`, `SHOW_KEY_PREFIX`), puis on relance `./install.sh`.
@@ -148,7 +180,8 @@ Ctrl+Alt+pavé N ─▶ lit answers.json ─▶ copie la réponse N   (+ overlay
 |---|---|
 | [qcm.py](qcm.py) | Programme principal : capture, appel à Claude, slots, presse-papier |
 | [overlay.py](overlay.py) | Bandeau en bas de l'écran (fenêtre GTK 3 sans fond, sans focus) ; `--persistent` : bandeau permanent (Shift+Tab), relit `~/.cache/qcm/panel.json`, SIGUSR1/SIGUSR2 = masquer/ré-afficher pendant une capture |
-| [install.sh](install.sh) | Installation, configuration, raccourcis GNOME, désinstallation |
+| [term.py](term.py) | Terminal Claude Code en overlay (mode qsdf) : GTK 3 + VTE sous XWayland, SIGUSR1 = masquer/afficher, pid dans `~/.cache/qcm/term.pid` |
+| [install.sh](install.sh) | Installation, configuration, raccourcis GNOME, mode `--term` (qsdf), désinstallation |
 | [test/questions.html](test/questions.html) | Page de quiz de test (plusieurs questions par page, Précédent / Suivant) |
 | [test/focus.html](test/focus.html) | Page qui journalise les pertes de focus et les touches reçues |
 | `~/.cache/qcm/qcm.log` | Journal : captures, erreurs, erreurs du bandeau |

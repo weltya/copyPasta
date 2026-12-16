@@ -7,6 +7,10 @@ et range chaque réponse dans un « slot » de presse-papier.
     qcm.py copy N --overlay -> idem + bandeau en bas de l'écran
     qcm.py show      -> affiche les dernières réponses dans le terminal
     qcm.py toggle    -> affiche / masque le bandeau permanent des réponses (Shift+Tab)
+    qcm.py term      -> lance le terminal Claude Code en overlay (mode qsdf)
+    qcm.py term-toggle -> masque / affiche le terminal (Ctrl+Tab en mode qsdf)
+    qcm.py term-stop -> ferme le terminal
+    qcm.py purge-claude [heures] [--dry-run] -> efface les conversations Claude Code récentes (12 h)
 """
 from __future__ import annotations
 
@@ -29,6 +33,7 @@ LOCK_FILE = CACHE_DIR / "capture.lock"
 LOG_FILE = CACHE_DIR / "qcm.log"
 PANEL_FILE = CACHE_DIR / "panel.json"  # contenu du bandeau permanent
 PANEL_PID = CACHE_DIR / "panel.pid"    # présent = bandeau permanent affiché
+TERM_PID = CACHE_DIR / "term.pid"      # présent = terminal Claude Code (mode qsdf) lancé
 
 MAX_IMAGE_BYTES = 4_500_000  # limite API : 5 Mo par image (base64 compris ~)
 
@@ -345,15 +350,20 @@ def summary(questions: list[dict]) -> str:
 
 
 # --------------------------------------------------------------------------- bandeau permanent
-def panel_pid() -> int | None:
-    """PID du bandeau permanent s'il tourne, sinon None."""
+def _pid_from(pidfile: Path, script: str) -> int | None:
+    """PID lu dans `pidfile` si ce processus exécute bien `script`, sinon None."""
     try:
-        pid = int(PANEL_PID.read_text().strip())
-        if "overlay.py" in Path(f"/proc/{pid}/cmdline").read_text():
+        pid = int(pidfile.read_text().strip())
+        if script in Path(f"/proc/{pid}/cmdline").read_text():
             return pid
     except (OSError, ValueError):
         pass
     return None
+
+
+def panel_pid() -> int | None:
+    """PID du bandeau permanent s'il tourne, sinon None."""
+    return _pid_from(PANEL_PID, "overlay.py")
 
 
 def panel_set(title: str, text: str) -> None:
@@ -390,6 +400,96 @@ def cmd_toggle() -> int:
             [sys.executable, str(Path(__file__).with_name("overlay.py")),
              "--persistent", str(PANEL_FILE), str(PANEL_PID)],
             start_new_session=True, stdout=subprocess.DEVNULL, stderr=errlog)
+    return 0
+
+
+# --------------------------------------------------------------------------- terminal (qsdf)
+def term_start() -> None:
+    CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    # Lancé depuis un terminal Claude Code, ces variables feraient croire à claude qu'il est imbriqué
+    env = {k: v for k, v in os.environ.items() if k not in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT")}
+    with LOG_FILE.open("a") as errlog:
+        subprocess.Popen([sys.executable, str(Path(__file__).with_name("term.py")), str(TERM_PID)],
+                         start_new_session=True, env=env, stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL, stderr=errlog)
+
+
+def cmd_term() -> int:
+    """qsdf : lance le terminal s'il ne tourne pas déjà."""
+    if not _pid_from(TERM_PID, "term.py"):
+        term_start()
+    return 0
+
+
+def cmd_term_toggle() -> int:
+    pid = _pid_from(TERM_PID, "term.py")
+    if pid:
+        os.kill(pid, signal.SIGUSR1)
+    else:
+        term_start()
+    return 0
+
+
+def cmd_term_stop() -> int:
+    pid = _pid_from(TERM_PID, "term.py")
+    if pid:
+        os.kill(pid, signal.SIGTERM)
+    return 0
+
+
+def cmd_purge_claude(hours: float, dry_run: bool = False) -> int:
+    """Efface les conversations Claude Code modifiées depuis `hours` heures (Ctrl+Alt+K en
+    mode qsdf) : transcriptions, fichiers liés à ces sessions, et lignes récentes de
+    l'historique des messages tapés (flèche ↑). La mémoire et les réglages ne sont pas touchés."""
+    root = Path.home() / ".claude"
+    cutoff = time.time() - hours * 3600
+    targets: list[Path] = []
+
+    ids = set()
+    for transcript in root.glob("projects/*/*.jsonl"):
+        if transcript.stat().st_mtime >= cutoff:
+            ids.add(transcript.stem)
+            targets.append(transcript)
+            targets.append(transcript.with_suffix(""))  # dossier <id>/ (sous-agents, résultats)
+    for sid in ids:
+        targets += [root / "file-history" / sid, root / "session-env" / sid]
+        targets += root.glob(f"plans/*-{sid}.md")
+
+    removed = 0
+    for t in targets:
+        if not t.exists():
+            continue
+        removed += 1
+        if dry_run:
+            print(t)
+        elif t.is_dir():
+            shutil.rmtree(t)
+        else:
+            t.unlink()
+
+    history = root / "history.jsonl"
+    kept, dropped = [], 0
+    if history.exists():
+        for line in history.read_text().splitlines(keepends=True):
+            try:
+                recent = json.loads(line).get("timestamp", 0) / 1000 >= cutoff
+            except (ValueError, AttributeError):
+                recent = False
+            if recent:
+                dropped += 1
+            else:
+                kept.append(line)
+        if dropped and not dry_run:
+            tmp = history.with_suffix(".tmp")
+            tmp.write_text("".join(kept))
+            os.chmod(tmp, 0o600)
+            tmp.replace(history)
+
+    msg = (f"{len(ids)} conversation(s), {removed} fichier(s)/dossier(s), "
+           f"{dropped} ligne(s) d'historique de moins de {hours:g} h")
+    print(("[simulation] " if dry_run else "effacé : ") + msg)
+    if not dry_run:
+        log(f"purge Claude : {msg}")
     return 0
 
 
@@ -484,6 +584,16 @@ def main(argv: list[str]) -> int:
         return cmd_show()
     if len(argv) >= 2 and argv[1] == "toggle":
         return cmd_toggle()
+    if len(argv) >= 2 and argv[1] == "term":
+        return cmd_term()
+    if len(argv) >= 2 and argv[1] == "term-toggle":
+        return cmd_term_toggle()
+    if len(argv) >= 2 and argv[1] == "term-stop":
+        return cmd_term_stop()
+    if len(argv) >= 2 and argv[1] == "purge-claude":
+        args = [a for a in argv[2:] if a != "--dry-run"]
+        hours = float(args[0]) if args else float(cfg("QCM_PURGE_HOURS", "12"))
+        return cmd_purge_claude(hours, dry_run="--dry-run" in argv[2:])
     print(__doc__)
     return 2
 
